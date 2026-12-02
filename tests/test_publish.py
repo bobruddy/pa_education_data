@@ -34,6 +34,7 @@ from pa_edu.publish import (
     read_git_build,
     _revenue_chain,
     lea_document,
+    sitemap_dates,
     sitemap_urls,
     write_build_stamp,
     write_robots,
@@ -1244,16 +1245,98 @@ def test_sitemap_lists_each_stable_page_once(tmp_path: Path) -> None:
         "https://pdenumbers.org/?aun=101260303",
         "https://pdenumbers.org/?aun=123456789",
     ]
-    write_sitemap(tmp_path, leas)
+    write_sitemap(
+        tmp_path,
+        leas,
+        lea_dates={"101260303": "2024-09-01", "123456789": "2025-01-02"},
+        home="2025-01-02",
+        download="2025-03-04",
+    )
     root = ET.parse(tmp_path / "sitemap.xml").getroot()
     ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
-    locs = [node.text for node in root.findall("sm:url/sm:loc", ns)]
-    assert locs == sitemap_urls(leas)
+    locs = [(node.find("sm:loc", ns).text, _text(node.find("sm:lastmod", ns))) for node in root.findall("sm:url", ns)]
+    assert [url for url, _day in locs] == sitemap_urls(leas)
+    assert locs == [
+        ("https://pdenumbers.org/", "2025-01-02"),
+        ("https://pdenumbers.org/download/", "2025-03-04"),
+        ("https://pdenumbers.org/?county=Adams", "2024-09-01"),
+        ("https://pdenumbers.org/?county=Allegheny", "2025-01-02"),
+        ("https://pdenumbers.org/?county=North%20York", None),
+        ("https://pdenumbers.org/?aun=000000001", None),
+        ("https://pdenumbers.org/?aun=101260303", "2024-09-01"),
+        ("https://pdenumbers.org/?aun=123456789", "2025-01-02"),
+    ]
     write_robots(tmp_path)
     assert (tmp_path / "robots.txt").read_text(encoding="utf-8") == (
         "User-agent: *\n"
         "Sitemap: https://pdenumbers.org/sitemap.xml\n"
     )
+
+
+def _text(node) -> str | None:
+    return None if node is None else node.text
+
+
+def test_sitemap_dates_follow_the_newest_source_file(tmp_path: Path) -> None:
+    refined = tmp_path / "refined"
+    refined.mkdir()
+    pd.DataFrame([
+        {"document_id": "edna", "retrieved_at": "2020-01-01T00:00:00+00:00", "parser": "edna", "school_year": None},
+        {"document_id": "enroll", "retrieved_at": "2024-05-01T15:00:00+00:00", "parser": "enrollment", "school_year": 2024},
+        {"document_id": "pssa", "retrieved_at": "2025-06-15T12:00:00+00:00", "parser": "pssa", "school_year": 2024},
+        {"document_id": "staff", "retrieved_at": "2025-08-01T00:00:00", "parser": "personnel", "school_year": 2024},
+        {"document_id": "base", "retrieved_at": "2025-07-01T00:00:00+00:00", "parser": "act1_base", "school_year": None},
+        {"document_id": "chart", "retrieved_at": "2026-07-01T00:00:00+00:00", "parser": "chart", "school_year": None},
+        {"document_id": "other-fund", "retrieved_at": "2024-02-02T00:00:00+00:00", "parser": "afr", "school_year": 2024},
+    ]).to_parquet(refined / "document.parquet", index=False)
+    pd.DataFrame([
+        {"aun": "111111111", "document_id": "edna"},
+        {"aun": "222222222", "document_id": "edna"},
+        {"aun": "333333333", "document_id": "edna"},
+        {"aun": "555555555", "document_id": "edna"},
+    ]).to_parquet(refined / "lea.parquet", index=False)
+    pd.DataFrame([
+        {"aun": "111111111", "document_id": "enroll", "school_year": 2024},
+        {"aun": "222222222", "document_id": "enroll", "school_year": 2024},
+    ]).to_parquet(refined / "enrollment.parquet", index=False)
+    pd.DataFrame([
+        {"aun": "111111111", "document_id": "pssa", "school_year": 2024},
+    ]).to_parquet(refined / "assessment_result.parquet", index=False)
+    pd.DataFrame([
+        {"aun": "111111111", "school_year": 2024},
+    ]).to_parquet(refined / "professional_staff.parquet", index=False)
+    pd.DataFrame([
+        {"school_year": 2024, "document_id": "base"},
+    ]).to_parquet(refined / "act1_base.parquet", index=False)
+    pd.DataFrame([
+        {"aun": "555555555", "document_id": "other-fund", "fund_code": "20"},
+    ]).to_parquet(refined / "afr_expenditure.parquet", index=False)
+    leas = [
+        {"aun": "111111111", "county": "Adams"},
+        {"aun": "222222222", "county": "York"},
+        {"aun": "333333333", "county": "Adams"},
+        {"aun": "444444444", "county": "York"},
+        {"aun": "555555555", "county": "Blair"},
+    ]
+    home, download, days = sitemap_dates(refined, leas)
+    assert days["111111111"] == "2025-08-01"
+    assert days["222222222"] == "2025-07-01"
+    assert days["333333333"] == "2020-01-01"
+    assert "444444444" not in days
+    assert days["555555555"] == "2024-02-02"
+    assert home == "2024-05-01"
+    assert download == "2026-07-01"
+
+
+def test_sitemap_rejects_a_bad_source_date(tmp_path: Path) -> None:
+    refined = tmp_path / "refined"
+    refined.mkdir()
+    pd.DataFrame([
+        {"document_id": "edna", "retrieved_at": "yesterday", "parser": "edna", "school_year": None},
+    ]).to_parquet(refined / "document.parquet", index=False)
+    pd.DataFrame([{"aun": "111111111", "document_id": "edna"}]).to_parquet(refined / "lea.parquet", index=False)
+    with pytest.raises(ValueError, match="yesterday"):
+        sitemap_dates(refined, [{"aun": "111111111", "county": "Adams"}])
 
 
 def test_sitemap_rejects_a_bad_aun() -> None:

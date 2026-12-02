@@ -7,7 +7,8 @@ comparisons are `data/compare/<county>/<id>.json.gz`. nginx
 into an image, pushes it, and replaces the container on docker09. The download
 portal is `pde_site/download/`. Its DuckDB views read the Parquet already
 published at https://pdenumbers.org. `sitemap.xml` lists the home page, the
-download portal, each county, and each LEA. `robots.txt` points crawlers at
+download portal, each county, and each LEA. `lastmod` is the day the newest
+source file for that page was first stored. `robots.txt` points crawlers at
 that file. `build.json` records the git commit and when publish finished. The
 footer shows those times in US/Eastern.
 """
@@ -327,7 +328,8 @@ def main() -> None:
         ))
     payload = {**catalog, "leas": rows}
     _write_json(OUT / "data" / "index.json", payload)
-    write_sitemap(OUT, rows)
+    home_day, download_day, lea_days = sitemap_dates(REFINED, rows)
+    write_sitemap(OUT, rows, lea_dates=lea_days, home=home_day, download=download_day)
     write_robots(OUT)
     build_portal(OUT / "download", REFINED)
     print(f"wrote {OUT} ({len(rows)} LEAs)")
@@ -399,6 +401,44 @@ def read_git_build(now: datetime | None = None) -> dict[str, str]:
 
 
 _AUN = re.compile(r"^\d{9}$")
+_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# Fact tables that put a figure on an LEA page. Each has aun and document_id.
+LEA_SOURCE_TABLES = (
+    "lea",
+    "enrollment",
+    "enrollment_gender",
+    "enrollment_race",
+    "enrollment_low_income",
+    "enrollment_iep",
+    "assessment_result",
+    "assessment_result_school",
+    "afr_expenditure",
+    "afr_expenditure_school",
+    "afr_revenue",
+    "gfb_expenditure",
+    "gfb_revenue",
+    "cohort_graduation",
+    "cohort_graduation_group",
+    "act1_index",
+    "real_estate_tax",
+    "charter_adm",
+    "home_education",
+    "district_population",
+)
+# These open a year on the LEA page, which is what lets the statewide Act 1
+# base index appear. A directory row alone does not.
+LEA_YEAR_TABLES = (
+    ("enrollment", ""),
+    ("enrollment_gender", ""),
+    ("enrollment_race", ""),
+    ("assessment_result", ""),
+    ("afr_expenditure", "fund_code = '10'"),
+    ("gfb_expenditure", "fund_code = '10'"),
+    ("afr_expenditure_school", "fund_code = '10'"),
+    ("professional_staff", ""),
+)
+# Home cards show the directory, October 1 enrollment, general-fund actual, and budget.
+HOME_SOURCE_TABLES = ("lea", "enrollment", "afr_expenditure", "gfb_expenditure")
 
 
 def sitemap_urls(leas: list[dict]) -> list[str]:
@@ -408,34 +448,239 @@ def sitemap_urls(leas: list[dict]) -> list[str]:
     Tab, year, and comparison query strings are views of those pages, so they
     stay off the list.
     """
-    counties = sorted({str(lea["county"]) for lea in leas if lea.get("county")})
-    auns: list[str] = []
+    return [url for url, _lastmod in sitemap_entries(leas)]
+
+
+def sitemap_entries(
+    leas: list[dict],
+    *,
+    lea_dates: dict[str, str] | None = None,
+    home: str | None = None,
+    download: str | None = None,
+) -> list[tuple[str, str | None]]:
+    """Page addresses and the ``lastmod`` day for each. ``None`` omits the tag."""
+    dates = lea_dates or {}
+    for day in (home, download, *dates.values()):
+        if day is not None and not _DAY.fullmatch(day):
+            raise ValueError(f"sitemap lastmod is not a date: {day!r}")
+    by_county: dict[str, list[str]] = {}
+    auns: set[str] = set()
     for lea in leas:
         aun = str(lea["aun"])
         if not _AUN.fullmatch(aun):
             raise ValueError(f"sitemap LEA has a bad AUN: {aun!r}")
-        auns.append(aun)
-    return [
-        f"{PUBLIC_SITE}/",
-        f"{PUBLIC_SITE}/download/",
-        *[f"{PUBLIC_SITE}/?county={quote(county, safe='')}" for county in counties],
-        *[f"{PUBLIC_SITE}/?aun={aun}" for aun in sorted(set(auns))],
+        auns.add(aun)
+        county = str(lea["county"]) if lea.get("county") else ""
+        if county:
+            by_county.setdefault(county, []).append(aun)
+    entries: list[tuple[str, str | None]] = [
+        (f"{PUBLIC_SITE}/", home),
+        (f"{PUBLIC_SITE}/download/", download),
     ]
+    for county in sorted(by_county):
+        days = [dates[aun] for aun in by_county[county] if aun in dates]
+        entries.append((f"{PUBLIC_SITE}/?county={quote(county, safe='')}", max(days) if days else None))
+    for aun in sorted(auns):
+        entries.append((f"{PUBLIC_SITE}/?aun={aun}", dates.get(aun)))
+    return entries
 
 
-def write_sitemap(out: Path, leas: list[dict]) -> None:
-    """Write ``sitemap.xml``. ``lastmod`` is omitted: publish time is not a content date."""
-    locs = "\n".join(
-        f"  <url><loc>{html.escape(url)}</loc></url>"
-        for url in sitemap_urls(leas)
+def sitemap_dates(
+    refined: Path,
+    leas: list[dict],
+) -> tuple[str | None, str | None, dict[str, str]]:
+    """Home day, download day, and one day per LEA that has a source file.
+
+    The day is the UTC date of ``document.retrieved_at`` for the newest file
+    that feeds that page. A page with no source file is left undated.
+    """
+    published = {str(lea["aun"]) for lea in leas}
+    connection = duckdb.connect()
+    try:
+        facts = _retrieved_by_aun(connection, refined, LEA_SOURCE_TABLES)
+        personnel = _personnel_by_aun(connection, refined)
+        base = _act1_base_time(connection, refined)
+        years = _auns_with_a_year(connection, refined) if base is not None else set()
+        home_by_aun = _retrieved_by_aun(connection, refined, HOME_SOURCE_TABLES)
+        download = _newest_document(connection, refined)
+    finally:
+        connection.close()
+    lea_dates: dict[str, str] = {}
+    for aun in published:
+        times = [facts[aun]] if aun in facts else []
+        if aun in personnel:
+            times.append(personnel[aun])
+        if base is not None and aun in years:
+            times.append(base)
+        if times:
+            lea_dates[aun] = _day(max(times))
+    home_times = [stamp for aun, stamp in home_by_aun.items() if aun in published]
+    home = _day(max(home_times)) if home_times else None
+    return home, _day(download) if download is not None else None, lea_dates
+
+
+def write_sitemap(
+    out: Path,
+    leas: list[dict],
+    *,
+    lea_dates: dict[str, str] | None = None,
+    home: str | None = None,
+    download: str | None = None,
+) -> None:
+    """Write ``sitemap.xml``."""
+    body = "\n".join(
+        _sitemap_url(url, lastmod)
+        for url, lastmod in sitemap_entries(leas, lea_dates=lea_dates, home=home, download=download)
     )
     (out / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        f"{locs}\n"
+        f"{body}\n"
         "</urlset>\n",
         encoding="utf-8",
     )
+
+
+def _sitemap_url(url: str, lastmod: str | None) -> str:
+    loc = f"<loc>{html.escape(url)}</loc>"
+    if lastmod is None:
+        return f"  <url>{loc}</url>"
+    return f"  <url>{loc}<lastmod>{html.escape(lastmod)}</lastmod></url>"
+
+
+def _retrieved_by_aun(
+    connection: duckdb.DuckDBPyConnection,
+    refined: Path,
+    tables: tuple[str, ...],
+) -> dict[str, datetime]:
+    parts = []
+    for name in tables:
+        path = refined / f"{name}.parquet"
+        if not path.exists():
+            continue
+        missing = {"aun", "document_id"} - _parquet_columns(connection, path)
+        if missing:
+            raise RuntimeError(f"{name} is missing {', '.join(sorted(missing))}")
+        parts.append(
+            "SELECT CAST(aun AS VARCHAR) AS aun, CAST(document_id AS VARCHAR) AS document_id "
+            f"FROM read_parquet('{_sql_path(path)}') "
+            "WHERE aun IS NOT NULL AND document_id IS NOT NULL"
+        )
+    document = refined / "document.parquet"
+    if not parts or not document.exists():
+        return {}
+    frame = connection.sql(f"""
+        SELECT f.aun, max(d.retrieved_at) AS retrieved_at
+        FROM ({" UNION ALL ".join(parts)}) f
+        JOIN read_parquet('{_sql_path(document)}') d
+          ON f.document_id = d.document_id
+        WHERE d.retrieved_at IS NOT NULL
+        GROUP BY f.aun
+    """).fetchall()
+    return {str(aun): _as_utc(stamp) for aun, stamp in frame}
+
+
+def _personnel_by_aun(connection: duckdb.DuckDBPyConnection, refined: Path) -> dict[str, datetime]:
+    """Staff rows carry a school year, not a document id. The personnel file for that year dates them."""
+    staff = refined / "professional_staff.parquet"
+    document = refined / "document.parquet"
+    if not staff.exists() or not document.exists():
+        return {}
+    missing = {"aun", "school_year"} - _parquet_columns(connection, staff)
+    if missing:
+        raise RuntimeError(f"professional_staff is missing {', '.join(sorted(missing))}")
+    frame = connection.sql(f"""
+        SELECT CAST(s.aun AS VARCHAR) AS aun, max(d.retrieved_at) AS retrieved_at
+        FROM read_parquet('{_sql_path(staff)}') s
+        JOIN (
+            SELECT CAST(school_year AS INTEGER) AS school_year, retrieved_at
+            FROM read_parquet('{_sql_path(document)}')
+            WHERE parser = 'personnel'
+              AND school_year IS NOT NULL
+              AND retrieved_at IS NOT NULL
+        ) d ON CAST(s.school_year AS INTEGER) = d.school_year
+        WHERE s.aun IS NOT NULL
+        GROUP BY 1
+    """).fetchall()
+    return {str(aun): _as_utc(stamp) for aun, stamp in frame}
+
+
+def _act1_base_time(connection: duckdb.DuckDBPyConnection, refined: Path) -> datetime | None:
+    path = refined / "act1_base.parquet"
+    document = refined / "document.parquet"
+    if not path.exists() or not document.exists():
+        return None
+    if "document_id" not in _parquet_columns(connection, path):
+        raise RuntimeError("act1_base is missing document_id")
+    rows = connection.sql(f"""
+        SELECT max(d.retrieved_at)
+        FROM read_parquet('{_sql_path(path)}') b
+        JOIN read_parquet('{_sql_path(document)}') d
+          ON CAST(b.document_id AS VARCHAR) = CAST(d.document_id AS VARCHAR)
+        WHERE d.retrieved_at IS NOT NULL
+    """).fetchall()
+    if not rows or rows[0][0] is None:
+        return None
+    return _as_utc(rows[0][0])
+
+
+def _auns_with_a_year(connection: duckdb.DuckDBPyConnection, refined: Path) -> set[str]:
+    parts = []
+    for name, where in LEA_YEAR_TABLES:
+        path = refined / f"{name}.parquet"
+        if not path.exists():
+            continue
+        columns = _parquet_columns(connection, path)
+        if "aun" not in columns:
+            raise RuntimeError(f"{name} is missing aun")
+        if where and "fund_code" not in columns:
+            raise RuntimeError(f"{name} is missing fund_code")
+        parts.append(
+            f"SELECT CAST(aun AS VARCHAR) AS aun FROM read_parquet('{_sql_path(path)}') "
+            f"WHERE aun IS NOT NULL{(' AND ' + where) if where else ''}"
+        )
+    if not parts:
+        return set()
+    rows = connection.sql(f"SELECT DISTINCT aun FROM ({' UNION ALL '.join(parts)})").fetchall()
+    return {str(row[0]) for row in rows}
+
+
+def _newest_document(connection: duckdb.DuckDBPyConnection, refined: Path) -> datetime | None:
+    path = refined / "document.parquet"
+    if not path.exists():
+        return None
+    rows = connection.sql(f"""
+        SELECT max(retrieved_at) FROM read_parquet('{_sql_path(path)}')
+        WHERE retrieved_at IS NOT NULL
+    """).fetchall()
+    if not rows or rows[0][0] is None:
+        return None
+    return _as_utc(rows[0][0])
+
+
+def _parquet_columns(connection: duckdb.DuckDBPyConnection, path: Path) -> set[str]:
+    rows = connection.sql(f"DESCRIBE SELECT * FROM read_parquet('{_sql_path(path)}')").fetchall()
+    return {str(row[0]) for row in rows}
+
+
+def _as_utc(value: object) -> datetime:
+    if isinstance(value, datetime):
+        parsed = value
+    else:
+        text = str(value).strip()
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError as exc:
+            raise ValueError(f"source retrieved_at is not a date: {value!r}") from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _day(value: datetime) -> str:
+    return value.astimezone(timezone.utc).date().isoformat()
 
 
 def write_robots(out: Path) -> None:
