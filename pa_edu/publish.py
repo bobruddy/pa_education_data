@@ -6,20 +6,25 @@ comparisons are `data/compare/<county>/<id>.json.gz`. nginx
 `gzip_static` serves those for the `.json` URLs. Jenkins builds that directory
 into an image, pushes it, and replaces the container on docker09. The download
 portal is `pde_site/download/`. Its DuckDB views read the Parquet already
-published at https://pdenumbers.org. `build.json` records the git commit and
-when publish finished. The footer shows those times in US/Eastern.
+published at https://pdenumbers.org. `sitemap.xml` lists the home page, the
+download portal, each county, and each LEA. `robots.txt` points crawlers at
+that file. `build.json` records the git commit and when publish finished. The
+footer shows those times in US/Eastern.
 """
 
 from __future__ import annotations
 
 import gzip
+import html
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 import duckdb
 import numpy as np
@@ -30,6 +35,7 @@ from pa_edu.common import DATA_DIR, ROOT
 from pa_edu.compare import build_compare, comparison_catalog, comparison_counties
 from pa_edu.portal import (
     DUCKDB_NAME,
+    PUBLIC_SITE,
     PUBLIC_TABLE_ROOT,
     assessment_school_select,
     build_portal,
@@ -321,6 +327,8 @@ def main() -> None:
         ))
     payload = {**catalog, "leas": rows}
     _write_json(OUT / "data" / "index.json", payload)
+    write_sitemap(OUT, rows)
+    write_robots(OUT)
     build_portal(OUT / "download", REFINED)
     print(f"wrote {OUT} ({len(rows)} LEAs)")
     manifest = json.loads((OUT / "download" / "manifest.json").read_text(encoding="utf-8"))
@@ -388,6 +396,54 @@ def read_git_build(now: datetime | None = None) -> dict[str, str]:
         "committedAt": committed_at,
         "generatedAt": generated.strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+
+
+_AUN = re.compile(r"^\d{9}$")
+
+
+def sitemap_urls(leas: list[dict]) -> list[str]:
+    """One address per published page.
+
+    Home, the download portal, each directory county, and each LEA overview.
+    Tab, year, and comparison query strings are views of those pages, so they
+    stay off the list.
+    """
+    counties = sorted({str(lea["county"]) for lea in leas if lea.get("county")})
+    auns: list[str] = []
+    for lea in leas:
+        aun = str(lea["aun"])
+        if not _AUN.fullmatch(aun):
+            raise ValueError(f"sitemap LEA has a bad AUN: {aun!r}")
+        auns.append(aun)
+    return [
+        f"{PUBLIC_SITE}/",
+        f"{PUBLIC_SITE}/download/",
+        *[f"{PUBLIC_SITE}/?county={quote(county, safe='')}" for county in counties],
+        *[f"{PUBLIC_SITE}/?aun={aun}" for aun in sorted(set(auns))],
+    ]
+
+
+def write_sitemap(out: Path, leas: list[dict]) -> None:
+    """Write ``sitemap.xml``. ``lastmod`` is omitted: publish time is not a content date."""
+    locs = "\n".join(
+        f"  <url><loc>{html.escape(url)}</loc></url>"
+        for url in sitemap_urls(leas)
+    )
+    (out / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{locs}\n"
+        "</urlset>\n",
+        encoding="utf-8",
+    )
+
+
+def write_robots(out: Path) -> None:
+    (out / "robots.txt").write_text(
+        "User-agent: *\n"
+        f"Sitemap: {PUBLIC_SITE}/sitemap.xml\n",
+        encoding="utf-8",
+    )
 
 
 def write_build_stamp(out: Path, stamp: dict[str, str] | None = None) -> dict[str, str]:

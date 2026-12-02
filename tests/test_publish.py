@@ -6,6 +6,7 @@ from pathlib import Path
 import duckdb
 import numpy as np
 import pandas as pd
+import pytest
 
 from pa_edu.publish import (
     EXPERIENCE_EDGES,
@@ -33,7 +34,10 @@ from pa_edu.publish import (
     read_git_build,
     _revenue_chain,
     lea_document,
+    sitemap_urls,
     write_build_stamp,
+    write_robots,
+    write_sitemap,
 )
 
 
@@ -1219,6 +1223,42 @@ def test_write_build_stamp_is_gzipped_json(tmp_path: Path) -> None:
     assert not (tmp_path / "build.json").exists()
     stored = json.loads(gzip.decompress((tmp_path / "build.json.gz").read_bytes()))
     assert stored == stamp
+
+
+def test_sitemap_lists_each_stable_page_once(tmp_path: Path) -> None:
+    import xml.etree.ElementTree as ET
+
+    leas = [
+        {"aun": "123456789", "county": "Allegheny"},
+        {"aun": "101260303", "county": "Adams"},
+        {"aun": "101260303", "county": "Adams"},
+        {"aun": "000000001", "county": "North York"},
+    ]
+    assert sitemap_urls(leas) == [
+        "https://pdenumbers.org/",
+        "https://pdenumbers.org/download/",
+        "https://pdenumbers.org/?county=Adams",
+        "https://pdenumbers.org/?county=Allegheny",
+        "https://pdenumbers.org/?county=North%20York",
+        "https://pdenumbers.org/?aun=000000001",
+        "https://pdenumbers.org/?aun=101260303",
+        "https://pdenumbers.org/?aun=123456789",
+    ]
+    write_sitemap(tmp_path, leas)
+    root = ET.parse(tmp_path / "sitemap.xml").getroot()
+    ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    locs = [node.text for node in root.findall("sm:url/sm:loc", ns)]
+    assert locs == sitemap_urls(leas)
+    write_robots(tmp_path)
+    assert (tmp_path / "robots.txt").read_text(encoding="utf-8") == (
+        "User-agent: *\n"
+        "Sitemap: https://pdenumbers.org/sitemap.xml\n"
+    )
+
+
+def test_sitemap_rejects_a_bad_aun() -> None:
+    with pytest.raises(ValueError, match="101260303.0"):
+        sitemap_urls([{"aun": "101260303.0", "county": "Fayette"}])
 
 
 def test_write_json_stores_gzip_for_nginx(tmp_path: Path) -> None:
