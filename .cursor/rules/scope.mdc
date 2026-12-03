@@ -43,7 +43,7 @@ One status label at a time. An agent never sets `status:ready`, `status:ready-fo
 3. Write the plan onto the issue with `gh issue edit`. Keep the number. Replace the body. The body has these sections, in this order: Request, Confirmed understanding, Goals, Non-goals, Success criteria, Approach, Phased plan, Testing, Open questions.
 4. Success criteria are the spec. Each one says what will be true when the work is done, in a way that can be checked. Name the files, the command, and the behavior. "Use your judgment", "similar to last time", and a question aimed at the implementer are not success criteria.
 5. Open questions is empty before the issue is marked planned. A remaining question means the status stays `status:unplanned`.
-6. Set `status:planned` and remove `status:unplanned`.
+6. After Robert accepts the plan, set `status:planned` and remove `status:unplanned`. Until then, keep `status:unplanned`.
 
 Do not set `status:ready`. Do not edit code, tests, or config in a planning turn.
 
