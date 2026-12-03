@@ -17,20 +17,43 @@ Editing starts when he asks for the change: "fix it", "do it", "implement it", "
 
 Example: "can we fix this the same way as Keystone in 56?" asks if that method applies. It does not ask you to apply it.
 
+## Issue status
+
+One status label at a time. An agent never sets `status:ready`, `status:ready-for-test`, or closes the issue. Robert sets `status:ready` by hand when a plan may be built. The coder host sets `status:implementing`, `status:blocked`, and opens the pull request.
+
+| Label | Meaning |
+| --- | --- |
+| `status:unplanned` | A short ask. No plan yet. |
+| `status:planned` | The issue body is a plan another agent can implement with nobody in the room. |
+| `status:ready` | Robert has accepted that plan. The coder host may build it. |
+| `status:implementing` | The coder host is building it. |
+| `status:ready-for-test` | Merged to `main`. Robert tests it. |
+| `status:blocked` | The coder host stopped. A person has to look. |
+
 ## Open a ticket
 
-"Open an issue" or "open a ticket" means research enough to write the issue, then file it. Suggested fixes in that request — a hover, a card, a layout — belong in the issue body. Do not implement them.
+"Open an issue" or "open a ticket" means research enough to write a short ask, then file it with `status:unplanned`. Suggested fixes in that request — a hover, a card, a layout — belong in the issue body. Do not implement them. Do not write the implementation plan in that turn.
+
+## Plan a ticket
+
+"Plan this issue", "hash this out", or a session on a `status:unplanned` issue means write a plan another agent can implement. Robert is in this session. The implementer will not be.
+
+1. Read the code that the change will touch.
+2. Ask Robert every question that would change the implementation. Ask in this chat, not by leaving a question for the implementer.
+3. Write the plan onto the issue with `gh issue edit`. Keep the number. Replace the body. The body has these sections, in this order: Request, Confirmed understanding, Goals, Non-goals, Success criteria, Approach, Phased plan, Testing, Open questions.
+4. Success criteria are the spec. Each one says what will be true when the work is done, in a way that can be checked. Name the files, the command, and the behavior. "Use your judgment", "similar to last time", and a question aimed at the implementer are not success criteria.
+5. Open questions is empty before the issue is marked planned. A remaining question means the status stays `status:unplanned`.
+6. After Robert accepts the plan, set `status:planned` and remove `status:unplanned`. Until then, keep `status:unplanned`.
+
+Do not set `status:ready`. Do not edit code, tests, or config in a planning turn.
 
 ## Implement a ticket
 
-"Implement this ticket" means:
+The issue body is the spec once it is `status:planned`, `status:ready`, or `status:implementing`. Success criteria win over the approach section when they disagree.
 
-1. Read the ticket.
-2. Understand the change it asks for.
-3. Ask Robert any clarifying questions.
-4. Implement after those questions are answered. If nothing is unclear, say so and then implement.
+Implement those criteria and nothing beyond them. Do not ask new product questions. If a success criterion cannot be carried out as written, stop, change nothing, and name the gap.
 
-Do not start editing before that, and do not add work the ticket does not ask for.
+Do not change status labels. Do not commit or push unless Robert asks. On the coder host the harness commits and opens the pull request.
 
 ## When he objects
 

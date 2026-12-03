@@ -68,9 +68,30 @@ Commands (always use `.venv/bin/python`):
 - Links from the LEA browser to `download/` use class `site-link`, or `app.js` will swallow them. Portal CSS is `pa_edu/web/download.css`. Bump `ASSET_VERSION` in `portal.py` when that file changes.
 - `python -m pa_edu.portal` writes a local preview whose DuckDB reads local files. The database `publish` writes reads `https://pdenumbers.org/download/tables/`. Do not copy that preview database into the image.
 
+## Issues
+
+GitHub issues are the tickets. One status label at a time.
+
+| Label | Who sets it | Meaning |
+| --- | --- | --- |
+| `status:unplanned` | The person or agent who opens the issue | A short ask. No plan yet. |
+| `status:planned` | The planning session, after Robert accepts the plan | The body is a plan another agent can implement with nobody in the room. |
+| `status:ready` | Robert, by hand | The coder host may build it. An agent does not set this. |
+| `status:implementing` | The coder host | Build is in progress. |
+| `status:ready-for-test` | After merge to `main` | Robert tests it. An agent does not set this yet. |
+| `status:blocked` | The coder host | It stopped. A person has to look. |
+
+Opening an issue files a short ask with `status:unplanned`. A fix mentioned in that request goes in the body and is not implemented.
+
+Planning an unplanned issue is a session with Robert. Read the code first. Ask him, in the chat, every question that would change the implementation. Then `gh issue edit` the body so it has these sections, in order: Request, Confirmed understanding, Goals, Non-goals, Success criteria, Approach, Phased plan, Testing, Open questions.
+
+Success criteria are the spec the coder host will follow. Each one says what will be true when the work is done, in a way that can be checked. Name the files, the command, and the behavior. Do not leave "use your judgment" or a question for the implementer. Open questions is empty before the label changes to `status:planned`. A remaining question keeps `status:unplanned`. Planning does not set `status:ready` and does not edit code.
+
+The coder host implements `status:ready` issues. Success criteria win when they disagree with the approach. It does not add scope, does not ask new product questions, and does not change labels. If a success criterion cannot be carried out as written, it stops and names the gap. The harness commits and opens the pull request. `main` only accepts pull requests.
+
 ## Agent working agreements
 
-- Do only what Robert asked for. "Can we…", "could we…", "would that work…", and "same as we did for…" are questions: answer whether the method fits, what it would change, and what it would leave, then stop. Do not edit code, tests, or config until he asks for the change ("fix it", "do it", "implement it", "go ahead", "make the change"). "Open an issue" means research enough to write it, then file it. A hover, a card, or any other fix mentioned in that request goes in the issue body and is not implemented. "Implement a ticket" means read the ticket, understand it, ask any clarifying questions, and implement only after those are answered. If he objects that you did something he did not ask for, apologize and stop. Do not revert or otherwise undo the work unless he explicitly says to undo it.
+- Do only what Robert asked for. "Can we…", "could we…", "would that work…", and "same as we did for…" are questions: answer whether the method fits, what it would change, and what it would leave, then stop. Do not edit code, tests, or config until he asks for the change ("fix it", "do it", "implement it", "go ahead", "make the change"). If he objects that you did something he did not ask for, apologize and stop. Do not revert or otherwise undo the work unless he explicitly says to undo it.
 - Do not commit or push unless Robert asks.
 - Do not edit `docs/` unless he asks (this `AGENTS.md` and `.cursor/rules/` are the standing exception for agent guidance).
 - Do not kill an interactive `duckdb` session locking `data/pde.duckdb`. Parquet can still be written; `check` and `publish` read parquet.
