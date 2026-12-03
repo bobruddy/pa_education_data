@@ -1034,6 +1034,7 @@ def _county_ranks(
                 "keystone_biology": [],
                 "pssa_math": [],
                 "pssa_ela": [],
+                "pssa_science": [],
                 "graduation": [],
                 "studentsPerTeacher": [],
                 "classroomRetention": [],
@@ -1084,7 +1085,7 @@ def _county_ranks(
                     pct = None if not cell else cell.get("pct")
                     if pct is not None:
                         buckets[f"keystone_{subject}"].append({**row, "value": float(pct)})
-                for subject in ("math", "ela"):
+                for subject in ("math", "ela", "science"):
                     cell = (
                         pssa.get(aun, {})
                         .get(year, {})
@@ -2508,7 +2509,7 @@ def _assessment(connection: duckdb.DuckDBPyConnection, assessment: str) -> dict:
                number_scored, pct_proficient_and_above
         FROM {source}
         WHERE assessment = 'pssa'
-          AND subject IN ('math', 'ela')
+          AND subject IN ('math', 'ela', 'science')
           AND grade IN ('total', '003', '004', '005', '006', '007', '008')
           AND student_group IN (
             'All Students', 'Economically Disadvantaged', 'Hispanic (any race)',

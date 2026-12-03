@@ -92,6 +92,7 @@ const PSSA_GROUP_LABEL = {
 const PSSA_SUBJECTS = [
   ["math", "Math"],
   ["ela", "ELA"],
+  ["science", "Science"],
 ];
 const PSSA_SUBJECT_IDS = PSSA_SUBJECTS.map(([id]) => id);
 const PSSA_SUBJECT_LABEL = Object.fromEntries(PSSA_SUBJECTS);
@@ -122,7 +123,7 @@ const KEYSTONE_SCHOOLS_NOTE = "PDE publishes a Keystone result for each of this 
 // published a school result and no LEA total.
 const OVERVIEW_CARDS = [
   { label: "Enrollment", family: "enrollment", cards: ["enrollment", "ages517Share", "graduation"] },
-  { label: "PSSA", family: "pssa", cards: ["pssa.math", "pssa.ela"] },
+  { label: "PSSA", family: "pssa", cards: ["pssa.math", "pssa.ela", "pssa.science"] },
   { label: "Keystone", family: "keystone", cards: ["keystone.algebra_i", "keystone.literature", "keystone.biology"] },
   { label: "Financials", family: "financials", cards: ["perStudent", "charterShare", "debtPerStudent", "instructionPerStudent"] },
   { label: "Staff", family: "staff", cards: ["staff.students", "staff.retention", "staff.elementary", "staff.secondary", "staff.ungraded", "staff.leaAdm"] },
@@ -320,7 +321,7 @@ function readState() {
   const rawSubject = query.get("subject") || "";
   let subject = "math";
   if (KEYSTONE_SUBJECT_IDS.includes(rawSubject)) subject = rawSubject;
-  else if (rawSubject === "ela") subject = "ela";
+  else if (rawSubject === "ela" || rawSubject === "science") subject = rawSubject;
   const metric = query.get("metric") || "pct";
   const experience = query.get("experience") === "edu" ? "edu" : "lea";
   return {
@@ -382,7 +383,7 @@ function writeUrl(state, mode) {
 function putAssessmentParams(query, state) {
   if (!state.aun) return;
   if (state.tab === "pssa") {
-    if (state.subject === "ela") query.set("subject", "ela");
+    if (state.subject === "ela" || state.subject === "science") query.set("subject", state.subject);
     const defaultGroups = PSSA_DEFAULT_GROUPS.join("|");
     const groups = (state.groups || PSSA_DEFAULT_GROUPS).join("|");
     if (groups !== defaultGroups) query.set("groups", groups);
@@ -1483,7 +1484,7 @@ function proficiencyCard(family, subject) {
   const prior = priorYear == null ? null : (keystone ? keystoneCell(priorYear, subject, "All Students") : pssaTotal(priorYear, subject, "All Students"));
   const ranks = year == null ? {} : (blockFor(year).countyRanks || {});
   const name = keystone ? KEYSTONE_LABEL[subject] : PSSA_SUBJECT_LABEL[subject];
-  const scored = keystone ? "grade 11" : "grades 3–8";
+  const scored = keystone ? "grade 11" : (subject === "science" ? "grades 4 and 8" : "grades 3–8");
   return {
     published: year != null,
     label: `${name} · proficient+`,
@@ -5237,7 +5238,7 @@ function leaHtml() {
     </div>
 
     <div data-tab-panel="pssa" hidden>
-      <div class="stats stats-2" id="pssa-stats"></div>
+      <div class="stats stats-3" id="pssa-stats"></div>
       <div id="pssa-body"></div>
     </div>
 

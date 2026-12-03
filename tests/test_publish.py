@@ -822,8 +822,9 @@ def test_pssa_publishes_one_school_lea_and_keeps_the_district_workbook(tmp_path:
     stray_charter = _pssa_result("124150002", 2024, "math", "total", 9, 1.0)
     phila = _pssa_result("126000001", 2024, "math", "total", 100, 30.0)
     phila_ela = _pssa_result("126000001", 2024, "ela", "total", 100, 50.0)
+    phila_science = _pssa_result("126000001", 2024, "science", "total", 90, 60.0)
     chester = _pssa_result("110000001", 2024, "math", "total", 40, 10.0)
-    pd.DataFrame([district, district_grade, district_blank, stray_charter, phila, phila_ela, chester]).to_parquet(
+    pd.DataFrame([district, district_grade, district_blank, stray_charter, phila, phila_ela, phila_science, chester]).to_parquet(
         refined / "assessment_result.parquet", index=False,
     )
     early = _pssa_result("124150002", 2021, "math", "total", 44, None)
@@ -878,7 +879,7 @@ def test_pssa_publishes_one_school_lea_and_keeps_the_district_workbook(tmp_path:
     early_cell = pssa["124150002"][2021]["math"]["total"]["All Students"]
     assert early_cell == {"n": 44, "pct": 36.3}
     assert pssa["124150002"][2021]["math"]["005"]["All Students"] == {"n": 8}
-    assert "science" not in pssa["124150002"][2024]
+    assert pssa["124150002"][2024]["science"]["total"]["All Students"] == {"n": 40, "pct": 80.0}
     assert "011" not in pssa["124150002"][2024]["math"]
     assert "123456789" not in pssa
     assert "102020001" not in pssa
@@ -911,6 +912,10 @@ def test_pssa_publishes_one_school_lea_and_keeps_the_district_workbook(tmp_path:
     assert "pssa_math" not in ranks.get("124150002", {}).get(2021, {})
     assert "126000002" not in ranks or 2021 not in ranks.get("126000002", {})
     assert "pssa_ela" in ranks["124150002"][2024]
+    science_peers = [peer["aun"] for peer in ranks["124150002"][2024]["pssa_science"]["peers"]]
+    assert science_peers == ["124150002", "126000001"]
+    assert ranks["124150002"][2024]["pssa_science"]["rank"] == 1
+    assert ranks["126000001"][2024]["pssa_science"]["rank"] == 2
 
 
 def _keystone_result(
