@@ -1,7 +1,7 @@
 name: Feature request
 description: Suggest a change to the site or the published data.
 title: "Feature: "
-labels: ["feature"]
+labels: ["feature", "status:unplanned"]
 body:
   - type: markdown
     attributes:

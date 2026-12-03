@@ -1,7 +1,7 @@
 name: Data problem / correction
 description: A published number is wrong or missing.
 title: "Data: "
-labels: ["data"]
+labels: ["data", "status:unplanned"]
 body:
   - type: markdown
     attributes:

@@ -1,7 +1,7 @@
 name: Bug on the site
 description: The site’s behavior or layout is broken.
 title: "Bug: "
-labels: ["bug"]
+labels: ["bug", "status:unplanned"]
 body:
   - type: markdown
     attributes:
