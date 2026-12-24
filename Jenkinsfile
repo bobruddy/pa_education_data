@@ -61,8 +61,11 @@ pipeline {
             steps {
                 sh '''
                     set -eu
-                    export PDE_REFINED_URL=http://192.168.10.116:8091/refined
+                    export PDE_REFINED_URL=http://192.168.10.116:8094/refined
+                    export PDE_REFINED_STATUS_URL=http://192.168.10.116:8094/status.json
+                    .venv/bin/python scripts/require_refined_ready.py --idle-wait
                     .venv/bin/python -m pa_edu.publish
+                    .venv/bin/python scripts/require_refined_ready.py --after-copy
                 '''
             }
         }

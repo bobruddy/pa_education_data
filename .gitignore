@@ -107,6 +107,9 @@ celerybeat.pid
 # SageMath parsed files
 *.sage.py
 
+# Jenkins publish snapshot of pde-refined production
+.refined-snapshot.json
+
 # Environments
 .env
 .venv

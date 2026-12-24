@@ -265,7 +265,7 @@ def build_portal(out: Path, refined: Path) -> None:
     if not lea_path.exists():
         raise SystemExit(f"{lea_path} is missing")
     present = _present(refined)
-    _reject_unknown(refined)
+    _ignore_unknown(refined)
 
     if out.exists():
         shutil.rmtree(out)
@@ -515,10 +515,17 @@ def _present(directory: Path) -> list[str]:
     return [name for name in TABLES if name in found]
 
 
-def _reject_unknown(refined: Path) -> None:
+def _ignore_unknown(refined: Path) -> None:
+    """Leave production parquet the LEA browser does not publish off `/download/`.
+
+    `pde-refined` can add tables this site does not list in `TABLES`. Those
+    files stay out of the portal, the county zips, and the LEA totals. A
+    missing listed table is still skipped the same way `_present` already
+    skipped it.
+    """
     extra = sorted(path.name for path in refined.glob("*.parquet") if path.stem not in TABLES)
     if extra:
-        raise SystemExit("refined parquet has no portal entry: " + ", ".join(extra))
+        print("ignoring refined parquet with no portal entry: " + ", ".join(extra))
 
 
 def _reject_duplicate_auns(connection: duckdb.DuckDBPyConnection, lea_path: Path) -> None:

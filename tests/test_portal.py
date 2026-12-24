@@ -457,7 +457,7 @@ def _school(
     }
 
 
-def test_unknown_refined_table_is_rejected(tmp_path: Path) -> None:
+def test_unknown_refined_table_is_left_off_the_portal(tmp_path: Path) -> None:
     refined = tmp_path / "refined"
     refined.mkdir()
     _write(refined / "lea.parquet", """
@@ -465,8 +465,22 @@ def test_unknown_refined_table_is_rejected(tmp_path: Path) -> None:
                'open' AS status, 'Adams' AS county
     """)
     _write(refined / "extra.parquet", "SELECT 1 AS n")
-    with pytest.raises(SystemExit, match="extra.parquet"):
-        build_portal(tmp_path / "download", refined)
+    _write(refined / "afr_function_total.parquet", "SELECT 1 AS n")
+    _write(refined / "afr_object_total.parquet", "SELECT 1 AS n")
+    _write(refined / "enrollment_low_income_school.parquet", "SELECT 1 AS n")
+    out = tmp_path / "download"
+    build_portal(out, refined)
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    names = {item["name"] for item in manifest["tables"]}
+    assert names == {"lea"}
+    assert not (out / "tables" / "extra.parquet").exists()
+    assert not (out / "tables" / "afr_function_total.parquet").exists()
+    assert not (out / "tables" / "afr_object_total.parquet").exists()
+    assert not (out / "tables" / "enrollment_low_income_school.parquet").exists()
+    assert "afr_function_total" not in TABLES
+    assert "afr_object_total" not in TABLES
+    assert "enrollment_low_income_school" not in TABLES
+    assert len(TABLES) == 31
 
 
 def test_public_duckdb_binds_columns_without_fetching(tmp_path: Path) -> None:
