@@ -38,6 +38,7 @@ from pa_edu.portal import (
     DUCKDB_NAME,
     PUBLIC_SITE,
     PUBLIC_TABLE_ROOT,
+    TABLES,
     assessment_school_select,
     build_portal,
     county_slug,
@@ -361,9 +362,14 @@ def resolve_refined() -> Path:
     connection = duckdb.connect()
     try:
         connection.execute("INSTALL httpfs; LOAD httpfs;")
+        copied = 0
+        skipped = []
         for name in names:
             if not isinstance(name, str) or "/" in name or not name.endswith(".parquet"):
                 raise RuntimeError(f"refined listing has unexpected name {name!r}")
+            if name[: -len(".parquet")] not in TABLES:
+                skipped.append(name)
+                continue
             temporary = stage / f".{name}.tmp"
             source = f"{url}/{name}"
             connection.execute(
@@ -371,9 +377,12 @@ def resolve_refined() -> Path:
                 f"TO {_sql_quote(temporary.as_posix())} (FORMAT PARQUET)"
             )
             os.replace(temporary, stage / name)
+            copied += 1
     finally:
         connection.close()
-    print(f"read {len(names)} refined tables from {url}")
+    if skipped:
+        print("skipped refined tables with no portal entry: " + ", ".join(skipped))
+    print(f"read {copied} refined tables from {url}")
     return stage
 
 

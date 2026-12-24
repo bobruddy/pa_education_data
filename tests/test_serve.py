@@ -60,12 +60,14 @@ def test_range_requests_and_raw_files_stay_unserved(tmp_path: Path, monkeypatch)
                 raise AssertionError(f"{path} was served")
         frame = pd.DataFrame({"aun": ["101260303"], "school_year": [2024]})
         frame.to_parquet(refined / "lea.parquet", index=False)
+        pd.DataFrame({"n": [1]}).to_parquet(refined / "afr_function_total.parquet", index=False)
         monkeypatch.setenv("PDE_REFINED_URL", f"http://127.0.0.1:{port}/refined")
         staged = resolve_refined()
         try:
             found = pd.read_parquet(staged / "lea.parquet")
             assert found["aun"].tolist() == ["101260303"]
             assert not (staged / "index.json").exists()
+            assert not (staged / "afr_function_total.parquet").exists()
         finally:
             for child in staged.iterdir():
                 child.unlink()
