@@ -8,7 +8,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from pa_edu.compare import PORT as COMPARE_PORT
 from pa_edu.publish import (
+    PRODUCTION_REFINED_URL,
+    refined_url,
+
     EXPERIENCE_EDGES,
     SALARY_EDGES,
     JSON_GZIP_LEVEL,
@@ -1671,3 +1675,40 @@ def test_lea_administrator_count_runs_without_a_lea_type_column(tmp_path: Path, 
     }).to_parquet(refined / "professional_staff.parquet", index=False)
     monkeypatch.setattr("pa_edu.publish.REFINED", refined)
     assert _lea_administrators() == {"1": {2023: 1}}
+
+
+def test_publish_and_compare_default_to_production_parquet(monkeypatch) -> None:
+    from pa_edu.publish import resolve_refined
+
+    monkeypatch.delenv("PDE_REFINED_URL", raising=False)
+    assert PRODUCTION_REFINED_URL == "http://192.168.10.116:8094/refined"
+    assert refined_url() == PRODUCTION_REFINED_URL
+    assert COMPARE_PORT != 8092
+    source = Path(__file__).resolve().parents[1] / "pa_edu" / "publish.py"
+    text = source.read_text(encoding="utf-8")
+    assert "python -m pa_edu.refine" not in text
+    assert "return DATA_DIR / \"refined\"" not in text
+    compare = Path(__file__).resolve().parents[1] / "pa_edu" / "compare.py"
+    compare_text = compare.read_text(encoding="utf-8")
+    assert "DATA_DIR / \"refined\"" not in compare_text
+    assert "resolve_refined" in compare_text
+    portal = Path(__file__).resolve().parents[1] / "pa_edu" / "portal.py"
+    assert "DATA_DIR / \"refined\"" in portal.read_text(encoding="utf-8")
+
+    seen = {}
+
+    class _Boom(Exception):
+        pass
+
+    def fake_get(url, timeout=120):
+        seen["url"] = url
+        raise _Boom(url)
+
+    monkeypatch.setattr("pa_edu.publish.requests.get", fake_get)
+    try:
+        resolve_refined()
+    except _Boom:
+        pass
+    else:
+        raise AssertionError("resolve_refined did not request production parquet")
+    assert seen["url"] == PRODUCTION_REFINED_URL + "/"

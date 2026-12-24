@@ -1,6 +1,8 @@
 """Write the static LEA browser for https://pdenumbers.org.
 
-`python -m pa_edu.publish` reads `data/refined/*.parquet` and writes `pde_site/`.
+`python -m pa_edu.publish` reads pde-refined production parquet from
+`http://192.168.10.116:8094/refined` unless `PDE_REFINED_URL` is a test double,
+and writes `pde_site/`.
 LEA JSON is stored gzipped (`index.json.gz`, `lea/<aun>.json.gz`). County
 comparisons are `data/compare/<county>/<id>.json.gz`. nginx
 `gzip_static` serves those for the `.json` URLs. Jenkins builds that directory
@@ -50,6 +52,7 @@ OUT = ROOT / "pde_site"
 WEB = Path(__file__).resolve().parent / "web"
 REPO_URL = "https://github.com/bobruddy/pa_education_data"
 REFINED = DATA_DIR / "refined"
+PRODUCTION_REFINED_URL = "http://192.168.10.116:8094/refined"
 PERSONNEL_PAGE = (
     "https://www.pa.gov/agencies/education/data-and-reporting/school-staff/"
     "professional-and-support-personnel"
@@ -221,7 +224,9 @@ def main() -> None:
     global REFINED
     REFINED = resolve_refined()
     if not (REFINED / "lea.parquet").exists():
-        raise SystemExit("data/refined is missing. Run python -m pa_edu.refine first.")
+        raise SystemExit(
+            f"refined parquet is missing lea.parquet from {refined_url()}"
+        )
     connection = duckdb.connect()
     catalog = _catalog(connection)
     profiles = [
@@ -346,15 +351,19 @@ def main() -> None:
     print(f"build {stamp['commitShort']} generated {stamp['generatedAt']}")
 
 
-def resolve_refined() -> Path:
-    """Local refined tables, or a copy read from the data service with httpfs.
+def refined_url() -> str:
+    """Production parquet URL, or a test double from ``PDE_REFINED_URL``."""
+    return os.environ.get("PDE_REFINED_URL", PRODUCTION_REFINED_URL).strip().rstrip("/")
 
-    ``PDE_REFINED_URL`` is the service root, without a trailing slash, such as
-    ``http://192.168.10.116:8091/refined``. Unset, publish reads ``data/refined``.
+
+def resolve_refined() -> Path:
+    """Copy refined tables from pde-refined production, or from ``PDE_REFINED_URL``.
+
+    Pytest stays offline by pointing ``PDE_REFINED_URL`` at a local double.
     """
-    url = os.environ.get("PDE_REFINED_URL", "").strip().rstrip("/")
+    url = refined_url()
     if not url:
-        return DATA_DIR / "refined"
+        raise SystemExit("PDE_REFINED_URL is empty")
     response = requests.get(f"{url}/", timeout=120)
     response.raise_for_status()
     names = response.json()["tables"]
