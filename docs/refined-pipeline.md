@@ -1,6 +1,8 @@
 # Refined pipeline
 
-This is the active path. Catalog → raw cache → parsers → Parquet → DuckDB views → static LEA browser. The older SQLite loaders and Dash app remain in the tree for personnel and historical notebooks; new finance, enrollment, assessment, and tax sources go through this pipeline.
+> **Former copy.** Catalog, parsers, refine, check, and the data service now live in [bobruddy/pde-refined](https://github.com/bobruddy/pde-refined). Read that repo’s docs for the live contract. This page is the write-up that used to live here. This website publishes the LEA browser from production parquet at `http://192.168.10.116:8094/refined`.
+
+This was the active path in this repo. Catalog → raw cache → parsers → Parquet → DuckDB views → static LEA browser.
 
 The refined dataset is a set of Parquet tables under `data/refined/`. DuckDB sits on top of those files. The raw PDE workbooks stay on disk, and every refined row points at the URL of the workbook it came from. `python -m pa_edu.publish` turns those tables into `pde_site/` for https://pdenumbers.org/.
 

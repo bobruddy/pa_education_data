@@ -8,37 +8,35 @@ alwaysApply: false
 
 ## Source of truth
 
-Edit `pa_edu/web/` (`app.js`, `app.css`, `index.html`). `pde_site/` is generated and gitignored. `python -m pa_edu.publish` copies web assets, writes `data/index.json.gz` + `data/lea/<aun>.json.gz` from parquet, and writes the download portal. It does not copy the tree to elm. nginx `gzip_static` in the image serves the `.json` URLs. Leave Parquet uncompressed on disk.
+Edit `pa_edu/web/` (`app.js`, `app.css`, `index.html`). `pde_site/` is generated and gitignored. `python -m pa_edu.publish` reads production parquet from `http://192.168.10.116:8094/refined` unless `PDE_REFINED_URL` is a test double, copies web assets, writes gzipped LEA JSON, and writes the current download portal. It does not copy the tree to elm. nginx `gzip_static` in the image serves the `.json` URLs.
+
+Do not run publish from an agent session.
 
 ## Download portal
 
-`pde_site/download/` is a separate page from the LEA browser: Parquet tables, one zip per directory county, `schema.sql`, and `pdenumbers.duckdb`. Edit copy and packing in `pa_edu/portal.py`, view SQL in `sql/portal.sql`, and portal CSS in `pa_edu/web/download.css`. Bump `ASSET_VERSION` in `portal.py` when `download.css` changes.
+`/download/` currently still ships with this site and is a separate product. Later it should reverse-proxy to the pde-refined data site. Inventory: https://github.com/bobruddy/pde-refined/issues/33. Do not expand `TABLES` or treat this repo as the long-term owner.
 
-Keep the portal in the same change as a new or reshaped table:
+Until that cutover:
 
-- One sentence in `TABLES`. The keys must match `refine.COLUMNS`. An unknown parquet file fails the build.
-- `aun` tables are filtered to `lea.county` (the administrative office). Millage rows stay with that county. Tables with no `aun` are lookups: add them to `LOOKUP_TABLES` or the county build fails.
-- New views go in `sql/portal.sql` with `-- view:`, `-- needs:`, and `-- about:`. They keep published grain. Do not sum budget with actuals, or a parent account with its children.
+- `pde_site/download/` still contains Parquet tables, county zips, `schema.sql`, and `pdenumbers.duckdb`.
+- `TABLES` stays the current 31-name list. Extra production tables are left off.
+- Views in `sql/portal.sql` keep published grain.
 - SPA links to `download/` use class `site-link`.
-
-The DuckDB views read `https://pdenumbers.org/download/tables/*.parquet`. Publish binds each view's columns from the local Parquet, so a new table can be created before that URL is on the site. `schema.sql` stays the short form, without that column map. `python -m pa_edu.portal` is a local preview and points that database at local files. Do not put the preview database in the image.
+- The DuckDB views `publish` writes read `https://pdenumbers.org/download/tables/*.parquet`. `python -m pa_edu.portal` is a local preview.
 
 ## JSON shape
 
-- Publish reads parquet (via DuckDB), not the locked `pde.duckdb` file contents beyond what refine wrote.
 - Attach Act 1, millage, and similar sidecars only onto years that already exist (budget / actual / enrollment). Do not create sidecar-only years.
-- Keep precise rates in JSON (mills to 4 decimals). Do not run millage through helpers that round money to 2 decimals.
-- Catalog `sources` in `index.json` should link the workbook URL for the series (per-year when files are yearly).
+- Keep precise rates in JSON (mills to 4 decimals).
+- Catalog `sources` in `index.json` should link the workbook URL for the series.
 
 ## UI habits
 
-- Budget card notes: year-over-year change, then Act 1, then mills. Multi-rate districts list each county/place line.
-- Keep the `site-foot` source-code footnote in `index.html` (outside `#app`) so every SPA view links to the GitHub repo.
-- Bump `app.js?v=` / `app.css?v=` in `index.html` whenever those files change so elm visitors are not stuck on a cached script.
+- Budget card notes: year-over-year change, then Act 1, then mills.
+- Keep the `site-foot` source-code footnote in `index.html`.
+- Bump `app.js?v=` / `app.css?v=` in `index.html` whenever those files change.
 - After deploy, prove with http://192.168.10.116:8090/.
 
 ## Deploy note
 
-A push to `main` is the deploy. The education agent runs `refine`, `personnel`, and `check` against `/home/jenkins/pde-data`, then `python -m pa_edu.publish`. That writes `pde_site/` and does not rsync it to elm. The job pushes `192.168.150.59:443/pdenumbers:<git sha>` and runs `scripts/docker09.sh`, which starts `pdenumbers` on port 8090 if it is absent and replaces that container if it is already running. Do not run publish from an agent session, and do not copy `data/` from the laptop.
-
-`refine` and `personnel` download a source file only when the education cache does not already have it. To build without deploying, call `main` with `deploy` monkeypatched, or run `python -m pa_edu.portal` for the download directory only.
+A push to `main` publishes UAT. Jenkins waits for a stable `:8094` snapshot, runs `python -m pa_edu.publish`, pushes `192.168.150.59:443/pdenumbers:<git sha>`, and runs `scripts/docker09.sh`. Do not run publish from an agent session. https://pdenumbers.org/ moves only with `pdenumbers-install`.
