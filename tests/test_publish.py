@@ -1,7 +1,11 @@
 import gzip
 import json
+import os
+import threading
 from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 import duckdb
 import numpy as np
@@ -1712,3 +1716,72 @@ def test_publish_and_compare_default_to_production_parquet(monkeypatch) -> None:
     else:
         raise AssertionError("resolve_refined did not request production parquet")
     assert seen["url"] == PRODUCTION_REFINED_URL + "/"
+
+
+def test_resolve_refined_copies_a_local_double_and_skips_extra_tables(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from pa_edu.publish import resolve_refined
+
+    refined = tmp_path / "refined"
+    refined.mkdir()
+    pd.DataFrame({"aun": ["101260303"], "school_year": [2024]}).to_parquet(
+        refined / "lea.parquet", index=False
+    )
+    pd.DataFrame({"n": [1]}).to_parquet(refined / "afr_function_total.parquet", index=False)
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path in {"/refined", "/refined/"}:
+                body = json.dumps(
+                    {"tables": ["lea.parquet", "afr_function_total.parquet"]}
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            name = unquote(self.path.rsplit("/", 1)[-1])
+            path = refined / name
+            if not path.is_file():
+                self.send_error(404)
+                return
+            payload = path.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, fmt: str, *args) -> None:
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    monkeypatch.setenv("PDE_REFINED_URL", f"http://127.0.0.1:{server.server_address[1]}/refined")
+    try:
+        staged = resolve_refined()
+        try:
+            found = pd.read_parquet(staged / "lea.parquet")
+            assert found["aun"].tolist() == ["101260303"]
+            assert not (staged / "afr_function_total.parquet").exists()
+        finally:
+            for child in staged.iterdir():
+                child.unlink()
+            staged.rmdir()
+    finally:
+        server.shutdown()
+        monkeypatch.delenv("PDE_REFINED_URL", raising=False)
+
+
+def test_site_image_does_not_copy_the_data_directory() -> None:
+    dockerfile = Path("Dockerfile").read_text()
+    assert "pde_site" in dockerfile
+    assert "data/refined" not in dockerfile
+    assert "data/raw" not in dockerfile
+    jenkins = Path("Jenkinsfile").read_text()
+    assert "pde-data" not in jenkins
+    assert "Dockerfile.data" not in jenkins
+    assert os.environ.get("PDE_REFINED_URL", "") == ""
