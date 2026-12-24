@@ -150,6 +150,11 @@ def test_timer_republishes_the_site_after_production() -> None:
     assert "cron('H 9 * * *')" in jenkins
     assert "http://192.168.10.116:8094/refined" in jenkins
     assert "--idle-wait${daily}" in jenkins
-    assert "DO_DATA_REFRESH = (!timed && (forced || changed))" in jenkins
     assert "leave the previous UAT image" in jenkins
     assert "pdenumbers-install" not in jenkins
+    assert "pde-data" not in jenkins
+    assert "FORCE_DATA_REFRESH" not in jenkins
+    assert "data-code-changed" not in jenkins
+    assert "docker09-data" not in jenkins
+    assert "refresh-data" not in jenkins
+    assert "Dockerfile.data" not in jenkins

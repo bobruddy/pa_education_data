@@ -79,13 +79,10 @@ def test_range_requests_and_raw_files_stay_unserved(tmp_path: Path, monkeypatch)
 
 def test_site_image_does_not_copy_the_data_directory() -> None:
     dockerfile = Path("Dockerfile").read_text()
-    data_image = Path("Dockerfile.data").read_text()
     assert "pde_site" in dockerfile
     assert "data/refined" not in dockerfile
     assert "data/raw" not in dockerfile
-    assert "COPY pa_edu" in data_image
-    assert "data/refined" not in data_image
-    assert "ARG PDE_GIT_SHA" in data_image
-    assert 'PDE_GIT_SHA="$tag"' in Path("Jenkinsfile").read_text()
-    assert 'PDE_GIT_SHA="$sha"' in Path("scripts/docker09-data.sh").read_text()
+    jenkins = Path("Jenkinsfile").read_text()
+    assert "pde-data" not in jenkins
+    assert "Dockerfile.data" not in jenkins
     assert os.environ.get("PDE_REFINED_URL", "") == ""
