@@ -1,7 +1,0 @@
-# requirements with no version requirements
-jupyter
-openpyxl
-plotly
-runipy
-numpy
-pandas
