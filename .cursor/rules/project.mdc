@@ -7,20 +7,19 @@ alwaysApply: true
 
 ## What this is
 
-Public PDE files → citeable Parquet tables → LEA browser at https://pdenumbers.org. Read `AGENTS.md` and `docs/refined-pipeline.md` for the full design.
+LEA browser at https://pdenumbers.org that publishes from pde-refined production parquet. Read `AGENTS.md`. Pipeline contract lives in https://github.com/bobruddy/pde-refined. `docs/refined-pipeline.md` is the copy that used to live here.
 
 ## Philosophy
 
-- **The workbook is the truth.** Refined numbers must round-trip to a cell (or long row) in a retained raw file. Analyses cite `document.source_url`.
-- **Do not invent structure.** Keep PDE’s published grain. Budget ≠ actuals. Parent accounts are not summed with their children. Equalized mills are not “the millage.”
-- **Fail loud on unknown layouts.** New or moved headers stay `review` until a parser rule and a check exist. Never “best effort” melt unknown columns into facts.
-- **Identity stays text.** AUN is a 9-digit string. School numbers stay text (`9999`, `0`, `LEAW`). Excel floats must not corrupt codes.
+- **Cite the source.** Published figures resolve to `document.source_url`.
+- **Do not invent structure.** Keep PDE’s published grain. Budget ≠ actuals. Parent accounts are not summed with their children. Gender and race are not added to enrollment. School AFR is not added to LEA AFR. Equalized mills are not “the millage.”
+- **Identity stays text.** AUN is a 9-digit string. School numbers stay text (`9999`, `0`, `LEAW`).
 - **Empty is not zero.** A reported zero is a row. A missing account or suppressed enrollment cell is absence (or null), not `0`.
 
 ## Working method
 
-- Use `.venv/bin/python`. Network fetches need `pa_edu.common.HEADERS`.
-- New sources: catalog entry → `parse_*.py` → wire `refine` / `model.sql` / `check` → `TABLES` in `pa_edu/portal.py` (and `LOOKUP_TABLES` if the table has no `aun`) → tests, including `tests/test_portal.py` → only then UI. The download portal ships in that same change.
-- Prefer small, focused diffs. Match existing parse / check / publish patterns.
-- Do not commit, push, or force-push unless asked. Do not kill the user’s DuckDB CLI lock on `data/pde.duckdb`.
-- A push to `main` is the deploy. Jenkins runs it on the education host. The data container on docker09 is the only writer: it mounts `blackhole:/mnt/tank04/pde_data` at `/var/pde` and serves refined Parquet and `/status` on port 8091. The education job runs `refine`, `personnel`, and `check` inside the container, then `publish` reads `http://192.168.10.116:8091/refined` and writes `pde_site/`. It pushes `192.168.150.59:443/pdenumbers:<git sha>` and replaces the site container on port 8090. Do not rsync to elm. Do not run `python -m pa_edu.publish` from an agent session, and do not copy `data/` to the build host. After the job finishes, verify http://192.168.10.116:8090/. Bump `index.html`’s `?v=` before the push when JS or CSS changed.
+- Use `.venv/bin/python`.
+- Prefer small, focused diffs. Match existing publish / portal / UI patterns.
+- Do not commit, push, or force-push unless asked.
+- A push to `main` updates UAT http://192.168.10.116:8090/. Jenkins publishes from `http://192.168.10.116:8094/refined`. Data status is `:8094`. Do not rsync to elm. Do not run `python -m pa_edu.publish` from an agent session, and do not copy `data/` to the build host. After the job finishes, verify http://192.168.10.116:8090/. Bump `index.html`’s `?v=` before the push when JS or CSS changed.
+- `/download/` currently still ships with this site. Later it should reverse-proxy to the pde-refined data site. Do not expand that portal here.

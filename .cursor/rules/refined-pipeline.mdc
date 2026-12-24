@@ -1,35 +1,19 @@
 ---
-description: Catalog, parsers, refine, and clean ingestion rules
-globs: sources/**/*.toml,pa_edu/parse_*.py,pa_edu/refine.py,pa_edu/storage.py,pa_edu/catalog.py,pa_edu/discover.py,pa_edu/codes.py,sql/model.sql
+description: Point pipeline work at pde-refined; keep site grain rules
 alwaysApply: false
 ---
 
-# Refined pipeline
+# Pipeline lives in pde-refined
 
-## Catalog (`sources/catalog.toml`)
+Catalog, parsers, raw cache, `refine`, `personnel`, `check`, and `sql/model.sql` moved to https://github.com/bobruddy/pde-refined. Do not add those files back to this repo. `docs/refined-pipeline.md` is the copy that used to live here.
 
-One `[[document]]` per known file: `id`, `source_id`, `source_url`, `page_url`, `parser`, `status` (`stable` | `review`). Set `school_year` when the file is a single year. Multi-year workbooks (e.g. Act 1 history) omit it.
+This website publishes from production parquet at `http://192.168.10.116:8094/refined`.
 
-- `stable` → `refine` downloads (if needed) and parses.
-- `review` → download only; do not parse into facts.
-- Add the PDE index page to `pa_edu.discover.PAGES` so uncataloged links surface.
+## Grain the site must keep
 
-## Parsers (`pa_edu/parse_*.py`)
-
-- Take `(path, document_dict)` and return `{table_name: DataFrame}`.
-- Put `school_year` and `document_id` from the catalog/`document` record onto every fact row.
-- Normalize codes with `pa_edu.codes` (`as_code`, `as_amount`, `as_text`, `read_sheet`, `require_columns`).
-- Match volatile headers by stable substrings or patterns when PDE renames columns year to year; still fail if the required column is missing.
-- Skip non-rate placeholder rows (e.g. blank mills) rather than storing null facts that look like rates.
-
-## Refine / storage
-
-- Raw cache: `data/raw/<source_id>/<sha256>/`. Same URL + new hash keeps both copies.
-- Sheet extract: `data/extract/<document_id>/`, one Parquet per sheet, recorded on the raw index. `refine` and `personnel` read the extract. `check` still opens the workbook.
-- Write every catalog table listed in `refine.COLUMNS` / `SORT`, then apply `sql/model.sql` and `sql/portal.sql`. `professional_assignment` and `professional_staff` are the exception: `python -m pa_edu.personnel` writes them, and `refine` must not replace an existing file.
-- A new `COLUMNS` table needs a one-line `TABLES` blurb in `pa_edu/portal.py` in the same change. A table with no `aun` also goes in `LOOKUP_TABLES` so each county zip still carries it. `tests/test_portal.py` fails if `TABLES` drifts from `COLUMNS`.
-- If `pde.duckdb` is locked, parquet may still be good; do not delete the lock or kill the interactive session.
-
-## Grain
-
-Declare an explicit grain (no duplicate keys). Examples: GFB = AUN × year × function × object × program; retax = AUN × year × county × locality. LEA directory comes from EdNA, not from “latest enrollment name.”
+- GFB budget and AFR actuals stay apart.
+- A parent function is not added to its children.
+- `enrollment_gender` / `enrollment_race` are not added to `enrollment`.
+- `afr_expenditure_school` is not added to `afr_expenditure`.
+- Sum `professional_staff.annual_salary`. Do not sum `professional_assignment.annual_salary`.
+- Empty is not zero. Identity stays text.

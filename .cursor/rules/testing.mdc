@@ -1,36 +1,20 @@
 ---
-description: Parser tests and offline rebuild checks
-globs: tests/**/*.py,sources/checks.toml,pa_edu/check.py
+description: Publish, compare, and portal tests
+globs: tests/**/*.py
 alwaysApply: false
 ---
 
 # Testing standards
 
-Two layers. Both are offline. Neither checks a real PDE workbook into git.
+Pytest stays offline. Tests that need parquet use fixtures or a local `PDE_REFINED_URL` double. Do not fetch production `:8094` from pytest.
 
-## Parser tests (`pytest`, `tests/`)
+Run: `.venv/bin/python -m pytest tests/ -q`.
 
-Build a tiny xlsx/pdf fixture in the test. Pin the cases that corrupt silently:
+Keep:
 
-- AUN stays nine-digit text (`101260303.0` must not become a float/scientific string).
-- `school_year` comes from the catalog fixture, not the sheet title.
-- Zeros kept; absent columns produce no row; junk headers are rejected.
-- Split rates / multi-county / stacked sheets behave as designed.
-- `document_id` is present on fact rows.
+- publish helpers and JSON grain
+- compare helpers
+- portal packing, 31-name `TABLES`, and the Keystone school-sum rule on `assessment_school_select`
+- Jenkins ready-gate tests
 
-Run at least the touched files: `.venv/bin/python -m pytest tests/test_refine.py tests/test_publish.py tests/test_portal.py -q`.
-
-`test_portal_describes_every_refined_table` fails when `pa_edu.portal.TABLES` drifts from `refine.COLUMNS`. A new table, lookup, or `sql/portal.sql` view updates `tests/test_portal.py` in the same change.
-
-## Rebuild checks (`python -m pa_edu.check`)
-
-Needs local `data/raw` + `data/refined`. A year moves `review` → `stable` only after these pass for that file.
-
-| Kind | Intent |
-| --- | --- |
-| Identity | Every fact `aun` ∈ `lea`; every `document_id` has a URL |
-| Grain | No duplicate natural keys |
-| Cell round-trip | Listed cells in `sources/checks.toml` re-read from the workbook equal parquet |
-| Published totals / rollups | Do not sum parent+child or major+component objects |
-
-When adding a source, add a `[[…_cell]]` (or equivalent) that re-opens the raw file independently of the parser output. That is the citation test.
+Parser, catalog, and workbook round-trip checks live in https://github.com/bobruddy/pde-refined. Do not restore those tests here.
