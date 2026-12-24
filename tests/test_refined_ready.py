@@ -120,3 +120,36 @@ def test_after_copy_fails_when_inventory_changes(tmp_path: Path, monkeypatch) ->
     finally:
         server.shutdown()
         monkeypatch.setattr(_Handler, "status", STATUS)
+
+
+def test_daily_requires_todays_check_after_seven(tmp_path: Path, monkeypatch) -> None:
+    server, root = _serve()
+    monkeypatch.setattr(gate, "STATUS_URL", f"{root}/status.json")
+    monkeypatch.setattr(gate, "REFINED_URL", f"{root}/refined")
+    monkeypatch.setattr(gate, "SNAPSHOT_PATH", tmp_path / "snap.json")
+    monkeypatch.setattr(gate, "IDLE_SECONDS", 0)
+    yesterday = json.loads(json.dumps(STATUS))
+    yesterday["check"]["finished_at"] = "2026-12-23T14:31:03+00:00"
+    yesterday["refine"]["finished_at"] = "2026-12-23T14:15:02+00:00"
+    yesterday["personnel"]["finished_at"] = "2026-12-23T14:18:46+00:00"
+    monkeypatch.setattr(_Handler, "status", yesterday)
+    try:
+        try:
+            gate.main(["--idle-wait", "--daily"])
+        except SystemExit as error:
+            assert "today's production check" in str(error)
+        else:
+            raise AssertionError("yesterday's check was accepted for a daily republish")
+    finally:
+        server.shutdown()
+        monkeypatch.setattr(_Handler, "status", STATUS)
+
+
+def test_timer_republishes_the_site_after_production() -> None:
+    jenkins = (ROOT / "Jenkinsfile").read_text(encoding="utf-8")
+    assert "cron('H 9 * * *')" in jenkins
+    assert "http://192.168.10.116:8094/refined" in jenkins
+    assert "--idle-wait${daily}" in jenkins
+    assert "DO_DATA_REFRESH = (!timed && (forced || changed))" in jenkins
+    assert "leave the previous UAT image" in jenkins
+    assert "pdenumbers-install" not in jenkins
