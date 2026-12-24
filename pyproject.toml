@@ -23,8 +23,6 @@ dev = ["pytest==9.2.0"]
 [project.scripts]
 pa-edu-load = "pa_edu.load:main"
 pa-edu-app = "pa_edu.app:main"
-pa-edu-refine = "pa_edu.refine:main"
-pa-edu-check = "pa_edu.check:main"
 pa-edu-publish = "pa_edu.publish:main"
 
 [build-system]

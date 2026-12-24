@@ -11,18 +11,17 @@ import pytest
 
 from pa_edu.portal import (
     TABLES,
-    assessment_school_select,
     build_portal,
     county_slug,
     load_views,
     schema_sql,
     write_duckdb,
 )
-from pa_edu.refine import COLUMNS
-
-
 def test_portal_describes_every_refined_table() -> None:
-    assert set(TABLES) == set(COLUMNS)
+    assert len(TABLES) == 31
+    assert "afr_function_total" not in TABLES
+    assert "afr_object_total" not in TABLES
+    assert "enrollment_low_income_school" not in TABLES
 
 
 def test_county_slug_is_a_file_name() -> None:
@@ -282,16 +281,6 @@ def test_assessment_lea_copies_one_keystone_school_and_skips_two() -> None:
     assert pd.isna(district_row["school_number"])
     assert district_row["document_id"] == "district-key"
     assert "114060557" not in set(frame["aun"])
-
-
-def test_model_school_view_uses_the_keystone_sum() -> None:
-    text = (Path(__file__).resolve().parents[1] / "sql" / "model.sql").read_text(encoding="utf-8")
-    expected = (
-        "CREATE OR REPLACE VIEW assessment_result_school AS\n"
-        + assessment_school_select("read_parquet('data/refined/assessment_result_school.parquet')")
-        + ";"
-    )
-    assert expected in text
 
 
 def test_school_view_fills_a_null_keystone_proficient_plus(tmp_path: Path) -> None:
