@@ -18,9 +18,7 @@ from urllib.parse import urlparse
 
 import duckdb
 
-from pa_edu.common import DATA_DIR
-
-PORT = 8092
+PORT = 8095
 PAGE = Path(__file__).resolve().parent / "compare_web"
 
 COUNTY = "Chester"
@@ -91,7 +89,11 @@ def comparison_counties(refined: Path) -> list[str]:
 
 def build_compare(refined: Path | None = None, county: str = COUNTY) -> dict:
     """One county, one view each for actuals, budget, and income."""
-    root = Path(refined) if refined is not None else DATA_DIR / "refined"
+    if refined is None:
+        from pa_edu.publish import resolve_refined
+        root = resolve_refined()
+    else:
+        root = Path(refined)
     missing = [
         name
         for name in (
@@ -107,7 +109,9 @@ def build_compare(refined: Path | None = None, county: str = COUNTY) -> dict:
         if not (root / name).exists()
     ]
     if missing:
-        raise SystemExit(f"refined data is missing {', '.join(missing)}")
+        raise SystemExit(
+            f"refined data is missing {', '.join(missing)} under {root}"
+        )
 
     connection = duckdb.connect()
     try:
