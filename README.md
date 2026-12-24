@@ -66,6 +66,4 @@ The browser is county → LEA, with Overview, Financials, Staff, Enrollment, PSS
 
 Pipeline contract: [pde-refined docs](https://github.com/bobruddy/pde-refined/blob/main/docs/README.md). Agent guidance: [`AGENTS.md`](AGENTS.md). [`docs/refined-pipeline.md`](docs/refined-pipeline.md) is the copy that used to live in this repo.
 
-## Legacy path
-
-The older SQLite loaders, Dash app, and notebooks still exist until they are removed. Do not extend them.
+This repo does not download PDE, EdNA, Census, or NCES files. Citation URLs already stored in published JSON may still point at those sites.

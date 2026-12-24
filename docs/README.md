@@ -24,14 +24,4 @@ Do not run `python -m pa_edu.publish` from an agent session. Jenkins publishes U
 
 `/download/` currently still ships with this site. The intended later cutover is a reverse proxy to the pde-refined data site.
 
-## Legacy (SQLite / Dash / notebooks)
-
-These pages describe the older notebook loaders. They stay only until that leftover path is removed.
-
-| Doc | Role |
-| --- | --- |
-| [Data pipeline](data-pipeline.md) | Notebook download / melt / SQLite write |
-| [Database and lookups](database-and-lookups.md) | `data/pde.db` tables |
-| [Analysis app](analysis.md) | Dash expense-per-enrollment chart |
-| [Personnel salaries](personnel.md) | Older professional-staff notes |
-| [Runtime and gaps](runtime-and-gaps.md) | Historical breakage notes |
+This repo does not download PDE, EdNA, Census, or NCES files. Citation URLs already stored in published JSON may still point at those sites.

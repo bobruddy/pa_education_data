@@ -1785,3 +1785,42 @@ def test_site_image_does_not_copy_the_data_directory() -> None:
     assert "pde-data" not in jenkins
     assert "Dockerfile.data" not in jenkins
     assert os.environ.get("PDE_REFINED_URL", "") == ""
+
+
+def test_leftover_sqlite_dash_and_download_path_is_gone() -> None:
+    root = Path(__file__).resolve().parents[1]
+    gone = [
+        "pa_edu/load.py",
+        "pa_edu/budget.py",
+        "pa_edu/enrollment.py",
+        "pa_edu/app.py",
+        "pa_edu/chart.py",
+        "pa_edu/export_site.py",
+        "pa_edu/tuition.py",
+        "data_acquisition",
+        "analysis",
+        "lookup_data",
+        "docker_files/development",
+        "docker_files/production",
+        "docs/data-pipeline.md",
+        "docs/database-and-lookups.md",
+        "docs/analysis.md",
+        "docs/personnel.md",
+        "docs/runtime-and-gaps.md",
+    ]
+    for relative in gone:
+        assert not (root / relative).exists(), relative
+    assert (root / "pa_edu" / "compare.py").is_file()
+    assert (root / "pa_edu" / "compare_web" / "index.html").is_file()
+    pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+    for name in ("dash", "plotly", "pa-edu-load", "pa-edu-app", "openpyxl", "xlrd", "beautifulsoup4", "pypdf"):
+        assert name not in pyproject
+    common = (root / "pa_edu" / "common.py").read_text(encoding="utf-8")
+    for name in ("http_get", "cache_download", "fetch_hrefs", "HEADERS"):
+        assert name not in common
+    leftover_commands = []
+    for path in (root / "pa_edu").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        if "cache_download" in text or "fetch_hrefs" in text or "http_get(" in text:
+            leftover_commands.append(str(path.relative_to(root)))
+    assert leftover_commands == []
